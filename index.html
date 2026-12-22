@@ -410,6 +410,11 @@ footer a{color:#5eead4;text-decoration:none}
               </select>
             </div>
           </div>
+          
+          <div class="field">
+  <label>کد تخفیف(اگر دارید)</label>
+  <input type="text" id="discountCode" placeholder="مثال : ۱۲۳۴">
+          </div>
 
           <div class="field">
             <label>توضیحات پروژه</label>
@@ -429,10 +434,14 @@ footer a{color:#5eead4;text-decoration:none}
           <div class="sum-line"><span>نوع سایت</span><span id="sType">تک‌صفحه‌ای</span></div>
           <div id="sAddons"></div>
           <div class="sum-line"><span>تحویل</span><span id="sDeadline">۳ تا ۵ روز</span></div>
-          <div class="sum-total">
-            <span>جمع کل</span>
-            <b id="sTotal">۱٬۵۰۰٬۰۰۰</b>
-          </div>
+          <div class="sum-line" id="sDiscountLine" style="display:none">
+  <span>تخفیف ویژه (۲۰٪)</span>
+  <span id="sDiscount">۰</span>
+</div>
+<div class="sum-total">
+  <span>جمع کل</span>
+  <b id="sTotal">۱٬۵۰۰٬۰۰۰</b>
+</div>
           <div class="sum-note">
             قیمت‌ها تخمینی است و پس از بررسی دقیق پروژه نهایی می‌شود.<br>
             پرداخت: ۵۰٪ پیش‌پرداخت، ۵۰٪ هنگام تحویل.
@@ -507,7 +516,14 @@ footer a{color:#5eead4;text-decoration:none}
   const typeInputs = document.querySelectorAll('input[name="type"]');
   const addonInputs = document.querySelectorAll('#addonList input[type="checkbox"]');
 
-  function updateUI(){
+  function getDiscountRate(code){
+  const c = String(code || '').trim();
+  // فقط دقیقاً با حروف بزرگ و کوچک WebsiteCode کار می‌کند
+  if(c === 'WebsiteCode') return 0.2;
+  return 0;
+}
+
+function updateUI(){
     typeInputs.forEach(inp => {
       inp.closest('.opt').classList.toggle('selected', inp.checked);
     });
@@ -533,9 +549,15 @@ footer a{color:#5eead4;text-decoration:none}
     });
 
     const deadlineSel = document.getElementById('deadline');
-    let extraDeadline = deadlineSel.value.includes('فوری') ? 300000 : 0;
+let extraDeadline = 0;
+if(deadlineSel.value.includes('فوری')) extraDeadline = 300000;
 
-    const total = base + addonsTotal + extraDeadline;
+const rawTotal = base + addonsTotal + extraDeadline;
+const discountInput = document.getElementById('discountCode');
+const discountCode = discountInput ? discountInput.value : '';
+const rate = getDiscountRate(discountCode);
+const discountAmount = Math.round(rawTotal * rate);
+const total = rawTotal - discountAmount;
 
     document.getElementById('sType').textContent = typeName;
     const sAddons = document.getElementById('sAddons');
@@ -554,14 +576,27 @@ footer a{color:#5eead4;text-decoration:none}
     }
 
     document.getElementById('sDeadline').textContent =
-      deadlineSel.value.replace(' +۳۰۰ هزار','');
-    document.getElementById('sTotal').textContent = faNum(total);
+  deadlineSel.value.replace(' +۳۰۰ هزار','');
+
+const discLine = document.getElementById('sDiscountLine');
+if(discLine){
+  if(rate > 0 && discountAmount > 0){
+    discLine.style.display = 'flex';
+    document.getElementById('sDiscount').textContent = '- ' + faNum(discountAmount);
+  } else {
+    discLine.style.display = 'none';
+  }
+}
+
+document.getElementById('sTotal').textContent = faNum(total);
   }
 
   typeInputs.forEach(inp => inp.addEventListener('change', updateUI));
   addonInputs.forEach(inp => inp.addEventListener('change', updateUI));
   document.getElementById('deadline').addEventListener('change', updateUI);
-  updateUI();
+const discCodeEl = document.getElementById('discountCode');
+if(discCodeEl) discCodeEl.addEventListener('input', updateUI);
+updateUI();
   /* ===== ثبت و ارسال به Google Apps Script ===== */
   const GAS_URL = "https://script.google.com/macros/s/AKfycbxqST9Uke-xg_MRe1vkbTb8skrsDUWvK4yxhPwNSSqeQUt0x-0RQ3sThoj68JqLYNlKGw/exec";
 
@@ -601,7 +636,11 @@ footer a{color:#5eead4;text-decoration:none}
       if(inp.checked){ addonsTotal += Number(inp.value); addonsList.push(inp.dataset.label); }
     });
     let extraDeadline = deadline.includes('فوری') ? 300000 : 0;
-    const total = base + addonsTotal + extraDeadline;
+const rawTotal = base + addonsTotal + extraDeadline;
+const discountCode = document.getElementById('discountCode').value.trim();
+const rate = getDiscountRate(discountCode);
+const discountAmount = Math.round(rawTotal * rate);
+const total = rawTotal - discountAmount;
 
     const lines = [
       '📋 سفارش جدید طراحی سایت',
@@ -614,8 +653,10 @@ footer a{color:#5eead4;text-decoration:none}
       `⏱ تحویل: ${deadline.replace(' +۳۰۰ هزار','')}`,
       extraDeadline ? `⚡ هزینه فوری: +${faNum(extraDeadline)}` : '⚡ هزینه فوری: -',
       desc ? `📝 توضیحات: ${desc}` : '📝 توضیحات: -',
-      '──────────────',
-      `💰 جمع تخمینی: ${faNum(total)} تومان`
+      discountCode ? `🎟 کد تخفیف: ${discountCode} (${Math.round(rate*100)}٪)` : '🎟 کد تخفیف: -',
+discountAmount ? `💸 مبلغ تخفیف: ${faNum(discountAmount)} تومان` : '💸 مبلغ تخفیف: ندارد',
+'──────────────',
+`💰 جمع تخمینی: ${faNum(total)} تومان`
     ];
 
     const orderText = lines.join('\n');
@@ -633,15 +674,15 @@ footer a{color:#5eead4;text-decoration:none}
     submitBtn.textContent = 'در حال ارسال سفارش...';
 
     const orderData = {
-      name: name,
-      phone: phoneRaw,
-      social: social || '-',
-      typeName: typeName,
-      addons: addonsList.length ? addonsList.join('، ') : 'بدون افزونه',
-      deadline: deadline,
-      desc: desc || '-',
-      total: faNum(total) + ' تومان'
-    };
+  name: name,
+  phone: phoneRaw,
+  social: social || '-',
+  typeName: typeName,
+  addons: (addonsList.length ? addonsList.join('، ') : 'بدون افزونه') + (discountCode ? ' | کد تخفیف: ' + discountCode + ' (' + Math.round(rate*100) + '٪)' : ''),
+  deadline: deadline,
+  desc: desc || '-',
+  total: faNum(total) + ' تومان'
+};
 
     let sentOk = false;
     try {
